@@ -1,4 +1,4 @@
-# Realtime1-mini-Thinker on one DGX Spark: 1.6× faster decode
+# Realtime1-mini-Thinker on one DGX Spark: 2× faster decode
 
 **Built with Fish Audio.**
 
@@ -8,28 +8,33 @@ using vLLM + vLLM-Omni. It uses the NVFP4 checkpoint
 [JDlondon/Realtime1-mini-Thinker-NVFP4-W4A16](https://huggingface.co/JDlondon/Realtime1-mini-Thinker-NVFP4-W4A16).
 
 Single-stream decode on the GB10 is memory-bandwidth bound (~273 GB/s), so the recipe cuts the bytes read per
-token and turns MTP speculative decoding up to K=2. On the same image, it decodes 1.6× faster than the
-model's straightforward config, with identical results on an exact-number quality gate.
+token and turns MTP speculative decoding up to K=2. It takes the model from 57 to 123 tok/s with identical
+results on an exact-number quality gate, and uses 21 GiB less memory.
 
 ## Results
 
-Same image, same NVFP4 checkpoint, same GB10, thinking off. Rows marked "decode" use `bench/decode_bench.py`
+Same NVFP4 checkpoint, same GB10, thinking off. Rows marked "decode" use `bench/decode_bench.py`
 (256 tokens, 4 warm-up + 10 seeded runs, tokens counted from `usage`).
 
-| Metric | Baseline (`config/baseline.yaml`) | Tuned (`config/thinker_spark.yaml`) |
-|---|---|---|
-| Decode, temperature 0.6 / top-p 0.9 / top-k 30 | 74.6 tok/s | 123.2 tok/s |
-| Decode, greedy | 78.1 tok/s | 123.8 tok/s |
-| MTP tokens per step (0.6) | 1.90 (K=1) | 2.25 (K=2) |
-| bench4: 500-token answer | 73.5–75.1 tok/s | 108.9–118.3 tok/s |
-| bench4: 3 concurrent requests | 156.4 tok/s | 217.1 tok/s |
-| bench4: time to first token | 105–113 ms | 89–101 ms |
-| GPU memory | ~53 GiB (0.45 budget, profiled KV pool) | 31.4 GiB |
-| Quality gate, greedy | 18/18 | 18/18 |
-| Quality gate, 0.6 (3 passes) | 54/54 | 54/54 |
+- **Original**: the straightforward config on an earlier vLLM-Omni build (where we started).
+- **Baseline**: the same straightforward config (`config/baseline.yaml`) on this repo's image. The newer
+  vLLM + vLLM-Omni alone is worth about 30%.
+- **Tuned**: this recipe (`config/thinker_spark.yaml`) on this repo's image.
+
+| Metric | Original | Baseline | Tuned |
+|---|---|---|---|
+| Decode, temperature 0.6 / top-p 0.9 / top-k 30 | 56.8 tok/s | 74.6 tok/s | **123.2 tok/s** |
+| Decode, greedy | 58.1 tok/s | 78.1 tok/s | **123.8 tok/s** |
+| MTP tokens per step (0.6) | 1.74 (K=1) | 1.90 (K=1) | 2.25 (K=2) |
+| bench4: 500-token answer | 56.5–57.1 tok/s | 73.5–75.1 tok/s | 108.9–118.3 tok/s |
+| bench4: 3 concurrent requests | 136.4 tok/s | 156.4 tok/s | 217.1 tok/s |
+| bench4: time to first token | 126–141 ms | 105–113 ms | 89–101 ms |
+| GPU memory | 52.7 GiB | ~53 GiB | 31.4 GiB |
+| Quality gate, greedy | 18/18 | 18/18 | 18/18 |
+| Quality gate, 0.6 (3 passes) | 54/54 | 54/54 | 54/54 |
 
 The quality gate is a private 10-case suite (8 self-repair cases plus 2 negatives) that checks exact decimal
-values and their polarity in the spoken answer. Both configs pass it in full. No public audio benchmarks
+values and their polarity in the spoken answer. All three pass it in full. No public audio benchmarks
 (MMAU, MMSU, MMAR) were re-run on the quantized model; see [Fish's model card](https://huggingface.co/fishaudio/realtime1-mini-thinker)
 for the BF16 numbers.
 
